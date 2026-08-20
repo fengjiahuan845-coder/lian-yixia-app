@@ -60,7 +60,7 @@ function makeSession(plan: WorkoutPlan, lightMode: boolean, cycleWeek?: CycleWee
     }
   })
   return {
-    id: uid(), planId: plan.id, planName: plan.name, date: localDateKey(), startedAt: new Date().toISOString(),
+    id: uid(), planId: plan.id, planName: plan.name, splitLabel:plan.splitLabel, date: localDateKey(), startedAt: new Date().toISOString(),
     status: 'active', lightMode, exercises: sessionExercises, durationMinutes: 0, volume: 0, prCount: 0,
     cycleNumber:cycleWeek?.cycleNumber, cycleWeekNumber:cycleWeek?.weekNumber, cyclePhase:cycleWeek?.phase,
   }

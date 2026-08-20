@@ -5,9 +5,10 @@ import { join } from 'node:path'
 
 const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
 const profile = await mkdtemp(join(tmpdir(),'lian-yixia-smoke-'))
+const [width,height] = (process.argv[2] ?? '390x844').split('x').map(Number)
 const browser = spawn(edge,[
   '--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check',
-  '--remote-debugging-port=9231',`--user-data-dir=${profile}`,'--window-size=390,844','about:blank',
+  '--remote-debugging-port=9231',`--user-data-dir=${profile}`,`--window-size=${width},${height}`,'about:blank',
 ],{stdio:'ignore'})
 
 const delay = (ms) => new Promise((resolve)=>setTimeout(resolve,ms))
@@ -64,19 +65,28 @@ try {
   await send('Runtime.enable')
   await send('Page.navigate',{url:'http://127.0.0.1:4173/'})
   await waitFor(`document.readyState==='complete'`,'initial page')
-  await evaluate(`(()=>{localStorage.setItem('lian-yixia-state-v1',JSON.stringify({onboardingComplete:true}));location.reload();return true})()`)
+  await evaluate(`(()=>{
+    const now=new Date();const day=now.getDay()||7;const monday=new Date(now);monday.setHours(12,0,0,0);monday.setDate(now.getDate()-day+1);const currentWeek=[monday.getFullYear(),String(monday.getMonth()+1).padStart(2,'0'),String(monday.getDate()).padStart(2,'0')].join('-');
+    const activeSession={id:'active-legacy',planId:'upper-core',planName:'上肢 + 核心',date:'2026-08-19',startedAt:'2026-08-19T10:00:00.000Z',status:'active',lightMode:false,durationMinutes:0,volume:0,prCount:0,exercises:[{exerciseId:'incline-dumbbell-press',targetSets:1,repRange:'8–12',sets:[{id:'legacy-set',setNumber:1,weight:10,reps:null,rir:null,completed:false}]}]};
+    const completedSession={...activeSession,id:'history-legacy',planName:'旧版上肢训练',status:'completed',completedAt:'2026-08-18T11:00:00.000Z',exercises:[]};
+    localStorage.setItem('lian-yixia-state-v1',JSON.stringify({schemaVersion:3,onboardingComplete:true,plans:[{id:'upper-core',name:'上肢 + 核心',emoji:'💪',focus:'上肢综合',estimatedMinutes:'55–65',exercises:[{exerciseId:'incline-dumbbell-press',sets:3,repRange:'8–12'}]}],sessions:[completedSession],activeSession,records:[{exerciseId:'incline-dumbbell-press',maxWeight:10,maxReps:10,estimated1RM:13.3,updatedAt:'2026-08-18T11:00:00.000Z'}],cardioSessions:[{id:'cardio-old',prescriptionId:'cardio-old',date:'2026-08-18',type:'bike',targetMinutes:20,durationMinutes:20,intensity:'low',timing:'standalone',status:'completed',elapsedSeconds:1200,startedAt:'2026-08-18T09:00:00.000Z'}],trainingCycle:{anchorWeek:'2026-01-05',lengthWeeks:8,acceptedWeeks:{[currentWeek]:{weekKey:currentWeek},'2026-08-10':{weekKey:'2026-08-10'}}}}));location.reload();return true})()`)
+  await waitFor(`JSON.parse(localStorage.getItem('lian-yixia-state-v1')).schemaVersion===4`,'schema migration')
+  const migrated=await evaluate(`(()=>{const state=JSON.parse(localStorage.getItem('lian-yixia-state-v1'));return {names:state.plans.slice(0,5).map((plan)=>plan.name),history:state.sessions[0]?.planName,active:state.activeSession?.planName,records:state.records.length,cardio:state.cardioSessions.length,accepted:Object.keys(state.trainingCycle.acceptedWeeks)}})()`)
+  if(JSON.stringify(migrated.names)!==JSON.stringify(['臀腿 A','背部','臀腿 B','胸部 + 肩部','手臂 + 核心'])||migrated.history!=='旧版上肢训练'||migrated.active!=='上肢 + 核心'||migrated.records!==1||migrated.cardio!==1||migrated.accepted.length!==1||!migrated.accepted.includes('2026-08-10')) throw new Error(`Migration assertions failed: ${JSON.stringify(migrated)}`)
+  await evaluate(`(()=>{const state=JSON.parse(localStorage.getItem('lian-yixia-state-v1'));state.activeSession=null;localStorage.setItem('lian-yixia-state-v1',JSON.stringify(state));location.reload();return true})()`)
   await waitFor(`document.body.innerText.includes('采用本周建议')`,'cycle suggestion')
   await evaluate(`[...document.querySelectorAll('button')].find((button)=>button.innerText.includes('采用本周建议')).click()`)
   await waitFor(`document.body.innerText.includes('本周目标已确认')`,'accepted cycle target')
   await evaluate(`[...document.querySelectorAll('.bottom-nav button')].find((button)=>button.innerText.includes('计划')).click()`)
   await waitFor(`document.body.innerText.includes('这一轮会怎样推进')`,'cycle roadmap')
-  await evaluate(`[...document.querySelectorAll('.bottom-nav button')].find((button)=>button.innerText.includes('今天')).click()`)
-  await waitFor(`document.body.innerText.includes('开始力量训练')`,'today workout')
-  await evaluate(`[...document.querySelectorAll('button')].find((button)=>button.innerText.includes('开始力量训练')).click()`)
-  await waitFor(`document.body.innerText.includes('本周周期目标')`,'workout cycle target')
+  await waitFor(`['臀腿 A','背部','臀腿 B','胸部 + 肩部','手臂 + 核心'].every((name)=>document.body.innerText.includes(name))`,'five-day split')
+  await evaluate(`(()=>{const card=[...document.querySelectorAll('.day-plan')].find((item)=>item.innerText.includes('背部'));if(!card)return false;card.querySelector('.day-plan-head').click();return true})()`)
+  await waitFor(`[...document.querySelectorAll('.day-plan')].some((item)=>item.innerText.includes('背部')&&item.innerText.includes('开始这套训练'))`,'back plan details')
+  await evaluate(`(()=>{const card=[...document.querySelectorAll('.day-plan')].find((item)=>item.innerText.includes('背部'));card.querySelector('.plan-start').click();return true})()`)
+  await waitFor(`document.body.innerText.includes('今日主练 · 背部')&&document.body.innerText.includes('高位下拉')`,'clear workout split')
   const screenshot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})
   await writeFile('cycle-mobile-smoke.png',Buffer.from(screenshot.data,'base64'))
-  console.log('browser smoke passed: accept → roadmap → workout target')
+  console.log(`browser smoke passed (${width}x${height}): v3 migration → five-day split → labeled workout`)
 } finally {
   try { await send('Browser.close') } catch { browser.kill() }
   socket?.close()

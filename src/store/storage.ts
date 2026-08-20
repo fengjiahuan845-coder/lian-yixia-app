@@ -3,17 +3,37 @@ import { defaultPlans, defaultSettings, defaultWeeklySchedule } from '../data/de
 import { weekKey } from '../utils/date'
 
 const STORAGE_KEY = 'lian-yixia-state-v1'
-const SCHEMA_VERSION = 3
+const SCHEMA_VERSION = 4
 
 const cloneSchedule = (schedule: WeeklySchedule): WeeklySchedule => JSON.parse(JSON.stringify(schedule)) as WeeklySchedule
 
-function migratePlans(plans?: WorkoutPlan[]) {
+const clonePlan = (plan: WorkoutPlan): WorkoutPlan => ({
+  ...plan,
+  day: undefined,
+  primaryGroups: plan.primaryGroups ? [...plan.primaryGroups] : undefined,
+  exercises: plan.exercises.map((exercise) => ({ ...exercise })),
+})
+
+function migratePlans(plans: WorkoutPlan[] | undefined, fromSchemaVersion: number) {
   const strengthPlans = (plans ?? []).filter((plan) => plan.exercises?.length)
-  const merged = strengthPlans.length ? [...strengthPlans] : [...defaultPlans]
+  const defaultIds = new Set(defaultPlans.map((plan) => plan.id))
+  if (fromSchemaVersion < SCHEMA_VERSION) {
+    const customPlans = strengthPlans.filter((plan) => !defaultIds.has(plan.id)).map(clonePlan)
+    return [...defaultPlans.map(clonePlan), ...customPlans]
+  }
+  const merged = strengthPlans.length ? [...strengthPlans] : defaultPlans.map(clonePlan)
   defaultPlans.forEach((plan) => {
-    if (!merged.some((item) => item.id === plan.id)) merged.push(plan)
+    if (!merged.some((item) => item.id === plan.id)) merged.push(clonePlan(plan))
   })
-  return merged.map((plan) => ({ ...plan, day: undefined }))
+  return merged.map((plan) => {
+    const fallback = defaultPlans.find((item) => item.id === plan.id)
+    return clonePlan({
+      ...plan,
+      split: plan.split ?? fallback?.split,
+      splitLabel: plan.splitLabel ?? fallback?.splitLabel,
+      primaryGroups: plan.primaryGroups ?? fallback?.primaryGroups,
+    })
+  })
 }
 
 function normalizeSchedule(schedule?: WeeklySchedule) {
@@ -59,18 +79,24 @@ export function loadState(): AppState {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return { ...initialState, weeklySchedule: cloneSchedule(defaultWeeklySchedule) }
     const parsed = JSON.parse(raw) as Partial<AppState>
+    const fromSchemaVersion = parsed.schemaVersion ?? 0
     const overrides = Object.fromEntries(Object.entries(parsed.scheduleOverrides ?? {}).map(([key, value]) => [key, normalizeSchedule(value)]))
+    const trainingCycle = normalizeTrainingCycle(parsed.trainingCycle)
+    if (fromSchemaVersion < SCHEMA_VERSION) {
+      const { [weekKey()]: _staleCurrentWeek, ...pastAcceptedWeeks } = trainingCycle.acceptedWeeks
+      trainingCycle.acceptedWeeks = pastAcceptedWeeks
+    }
     return {
       ...initialState,
       ...parsed,
       schemaVersion: SCHEMA_VERSION,
       settings: { ...defaultSettings, ...parsed.settings, weeklyGoal: 5 },
-      plans: migratePlans(parsed.plans),
+      plans: migratePlans(parsed.plans, fromSchemaVersion),
       weeklySchedule: normalizeSchedule(parsed.weeklySchedule),
       scheduleOverrides: overrides,
       cardioSessions: parsed.cardioSessions ?? [],
       activeCardioSession: parsed.activeCardioSession ?? null,
-      trainingCycle: normalizeTrainingCycle(parsed.trainingCycle)
+      trainingCycle
     }
   } catch {
     return { ...initialState, weeklySchedule: cloneSchedule(defaultWeeklySchedule) }

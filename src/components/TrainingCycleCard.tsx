@@ -22,7 +22,7 @@ export function TrainingCycleCard({ detailed=false }: { detailed?:boolean }) {
       <span>目标 RIR {week.targetRir}</span>
     </div>
     <div className="weekly-tasks">
-      {week.tasks.map((task,index)=><div key={task.id}><span>{index===0?'✦':'♡'}</span><p><strong>{task.title}</strong><small>{task.description}</small></p></div>)}
+      {week.tasks.map((task,index)=><div key={task.id}><span>{index===0?'✦':'♡'}</span><p><small className="task-scope">{task.categoryLabel??'本周通用'}</small><strong>{task.title}</strong><small>{task.description}</small></p></div>)}
     </div>
     {!cycleWeekAccepted ? <div className="cycle-actions">
       <button className="primary-button" onClick={()=>acceptCycleWeek('recommended')}><Sparkles size={17}/>采用本周建议</button>

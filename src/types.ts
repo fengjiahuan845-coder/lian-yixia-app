@@ -23,6 +23,8 @@ export interface PlanExercise {
   perSide?: boolean
 }
 
+export type WorkoutSplit = 'glutes-quads' | 'back' | 'glutes-posterior' | 'chest-shoulders' | 'arms-core'
+
 export interface WorkoutPlan {
   id: string
   day?: number
@@ -32,6 +34,9 @@ export interface WorkoutPlan {
   estimatedMinutes: string
   exercises: PlanExercise[]
   restLabel?: string
+  split?: WorkoutSplit
+  splitLabel?: string
+  primaryGroups?: MuscleGroup[]
 }
 
 export type CardioType = 'incline-walk' | 'bike' | 'elliptical' | 'stair-climber' | 'rower' | 'custom'
@@ -101,6 +106,7 @@ export interface WorkoutSession {
   id: string
   planId: string
   planName: string
+  splitLabel?: string
   date: string
   startedAt: string
   completedAt?: string
@@ -121,6 +127,8 @@ export interface WeeklyTask {
   id: string
   title: string
   description: string
+  planId?: string
+  categoryLabel?: string
 }
 
 export interface ExerciseTarget {

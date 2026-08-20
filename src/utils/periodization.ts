@@ -88,16 +88,18 @@ export function generateCycleWeek(cycle: TrainingCycleState, plans: WorkoutPlan[
   }))
   const personalized = exerciseTargets.find((target)=>target.direction==='increase') ?? exerciseTargets.find((target)=>target.suggestedWeight)
   const exerciseName = personalized ? exerciseMap.get(personalized.exerciseId)?.name : undefined
+  const personalizedPlan = personalized ? plans.find((plan)=>plan.id===personalized.planId) : undefined
+  const categoryLabel = personalizedPlan?.splitLabel ?? personalizedPlan?.name ?? '本周通用'
   const performanceTask = personalized?.direction==='increase'
-    ? { id:'personal-progress', title:`${exerciseName}小挑战`, description:`尝试 ${personalized.suggestedWeight}${settings.unit}，先以次数区间下限为目标。` }
+    ? { id:'personal-progress', planId:personalized.planId, categoryLabel, title:`${exerciseName}小挑战`, description:`尝试 ${personalized.suggestedWeight}${settings.unit}，先以次数区间下限为目标。` }
     : personalized
-      ? { id:'personal-quality', title:`稳住${exerciseName}`, description:`沿用 ${personalized.suggestedWeight}${settings.unit}，争取多一次标准重复。` }
-      : { id:'baseline', title:'建立本周期基线', description:'如实记录重量、次数和 RIR，下周建议会更准确。' }
+      ? { id:'personal-quality', planId:personalized.planId, categoryLabel, title:`稳住${exerciseName}`, description:`沿用 ${personalized.suggestedWeight}${settings.unit}，争取多一次标准重复。` }
+      : { id:'baseline', categoryLabel:'本周通用', title:'建立本周期基线', description:'如实记录重量、次数和 RIR，下周建议会更准确。' }
   const phaseTask = profile.isDeload
-    ? { id:'phase-focus', title:'主动恢复', description:'每组都保留 3 次以上余力，结束时应该感觉还能继续。' }
+    ? { id:'phase-focus', categoryLabel:'本周通用', title:'主动恢复', description:'每组都保留 3 次以上余力，结束时应该感觉还能继续。' }
     : profile.phase==='peak'
-      ? { id:'phase-focus', title:'漂亮地刷新纪录', description:'只有热身状态好时才挑战，动作标准比数字更重要。' }
-      : { id:'phase-focus', title:'本周技术关键词', description:position.weekNumber % 2 ? '离心阶段放慢一点，每一次重复保持同样轨迹。' : '工作组前先做一组轻重量热身，找到目标肌肉发力。' }
+      ? { id:'phase-focus', categoryLabel:'本周通用', title:'漂亮地刷新纪录', description:'只有热身状态好时才挑战，动作标准比数字更重要。' }
+      : { id:'phase-focus', categoryLabel:'本周通用', title:'本周技术关键词', description:position.weekNumber % 2 ? '离心阶段放慢一点，每一次重复保持同样轨迹。' : '工作组前先做一组轻重量热身，找到目标肌肉发力。' }
   return {
     weekKey:currentWeek, cycleNumber:position.cycleNumber, weekNumber:position.weekNumber,
     phase:profile.phase, title:profile.title, summary:profile.summary, targetRir:profile.rir,

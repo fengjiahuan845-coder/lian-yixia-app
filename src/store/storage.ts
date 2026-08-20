@@ -3,7 +3,7 @@ import { defaultPlans, defaultSettings, defaultWeeklySchedule } from '../data/de
 import { weekKey } from '../utils/date'
 
 const STORAGE_KEY = 'lian-yixia-state-v1'
-const SCHEMA_VERSION = 4
+const SCHEMA_VERSION = 5
 
 const cloneSchedule = (schedule: WeeklySchedule): WeeklySchedule => JSON.parse(JSON.stringify(schedule)) as WeeklySchedule
 
